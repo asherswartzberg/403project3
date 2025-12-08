@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
+    <!-- HEADER / NAV -->
     <header>
         <div class="container">
             <div class="header-content">
@@ -14,21 +15,115 @@
                 <nav>
                     <ul>
                         <li><a href="/">Home</a></li>
-                        <li><a href="">New Entry</a></li>
-                        <li><a href="">Entries</a></li>
-                        <li><a href="">Mood Tracker</a></li>
-                        <li><a href="">Logout</a></li>
+                        <li><a href="/entries/add">New Entry</a></li>
+                        <li><a href="/entries">Entries</a></li>
+                        <li><a href="/entries">Mood Tracker</a></li>
+                        <li><a href="/logout">Logout</a></li>
                     </ul>
                 </nav>
             </div>
         </div>
     </header>
+
     <main class="container-narrow mt-4">
-        <div class="card text-center">
-            <h1>Welcome to Your Journal</h1>
-            <p class="text-muted">Login to begin keeping track of your thoughts</p>
-            <a href="/login" class="btn btn-primary mt-3">Login</a>
-        </div>
+
+        <% if (!user || !entries) { %>
+            <!-- ========== LANDING PAGE (NOT LOGGED IN / NO DATA) ========== -->
+            <div class="card text-center">
+                <h1>Welcome to Your Journal</h1>
+                <p class="text-muted">Login to begin keeping track of your thoughts</p>
+                <a href="/login" class="btn btn-primary mt-3">Login</a>
+            </div>
+
+        <% } else { %>
+            <!-- ========== LOGGED-IN ENTRIES VIEW ========== -->
+            <div class="card">
+                <h1>Journal Entries for <%= user.firstName %> <%= user.lastName %></h1>
+
+                <% if (typeof error_message !== "undefined" && error_message) { %>
+                    <div class="alert alert-danger" role="alert">
+                        <%= error_message %>
+                    </div>
+                <% } %>
+
+                <% if (typeof success_message !== "undefined" && success_message) { %>
+                    <div class="alert alert-success" role="alert">
+                        <%= success_message %>
+                    </div>
+                <% } %>
+
+                <div class="actions-row">
+                    <a href="/entries/add" class="btn btn-primary">Add New Entry</a>
+                </div>
+
+                <% if (entries.length === 0) { %>
+                    <p class="text-muted mt-3">
+                        You don't have any entries yet. Click "Add New Entry" to create one.
+                    </p>
+                <% } else { %>
+                    <div class="table-wrapper mt-3">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Rating</th>
+                                    <th>Emotion</th>
+                                    <th>Entry</th>
+                                    <th>Goal?</th>
+                                    <th>Mood Image</th>
+                                    <th></th>
+                                    <th></th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <% entries.forEach(function(entry) { %>
+                                    <tr>
+                                        <td>
+                                            <% 
+                                                let d = entry.entrydate;
+                                                if (d instanceof Date) {
+                                                    d = d.toISOString().split("T")[0];
+                                                } else if (typeof d === "string") {
+                                                    d = d.split("T")[0];
+                                                }
+                                            %>
+                                            <%= d %>
+                                        </td>
+                                        <td><%= entry.dailyrating %></td>
+                                        <td><%= entry.emotion || "None" %></td>
+                                        <td><%= entry.entrydescription %></td>
+                                        <td><%= entry.goal ? "Yes" : "No" %></td>
+                                        <td>
+                                            <% if (entry.moodimage) { %>
+                                                <img src="/images/<%= entry.moodimage %>" alt="Mood image" class="mood-img">
+                                            <% } else { %>
+                                                <span>None</span>
+                                            <% } %>
+                                        </td>
+                                        <td>
+                                            <form action="/entries/edit/<%= entry.entryid %>" method="get">
+                                                <input type="submit" value="Edit" class="btn btn-small btn-warning">
+                                            </form>
+                                        </td>
+                                        <td>
+                                            <form action="/entries/delete/<%= entry.entryid %>" method="post">
+                                                <input type="submit" value="Delete" class="btn btn-small btn-danger">
+                                            </form>
+                                        </td>
+                                        <td>
+                                            <form action="/entries/<%= entry.entryid %>/goals" method="get">
+                                                <input type="submit" value="Goals" class="btn btn-small btn-info">
+                                            </form>
+                                        </td>
+                                    </tr>
+                                <% }); %>
+                            </tbody>
+                        </table>
+                    </div>
+                <% } %>
+            </div>
+        <% } %>
     </main>
 </body>
 </html>
