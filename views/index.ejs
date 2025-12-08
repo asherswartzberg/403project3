@@ -1,38 +1,34 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Mood Journal</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mental Health Journal</title>
     <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
-
-<header>
-    <h1>Mood Journal</h1>
-</header>
-
-<main>
-
-    <% if (!currentUser) { %>
-        <!-- Not logged in -->
-        <div class="welcome-box">
-            <h2>Welcome!</h2>
-            <p>Track your thoughts, moods, and emotional patterns.</p>
-
-            <a href="/login" class="btn">Login</a>
-            <a href="/newUser" class="btn">Create Account</a>
+    <header>
+        <div class="container">
+            <div class="header-content">
+                <div class="logo">Mental Health Journal</div>
+                <nav>
+                    <ul>
+                        <li><a href="/">Home</a></li>
+                        <li><a href="">New Entry</a></li>
+                        <li><a href="">Entries</a></li>
+                        <li><a href="">Mood Tracker</a></li>
+                        <li><a href="">Logout</a></li>
+                    </ul>
+                </nav>
+            </div>
         </div>
-
-    <% } else { %>
-        <!-- Logged in -->
-        <h2>Welcome, <%= currentUser.firstName %>!</h2>
-
-        <a href="/entries" class="btn">View Your Journal Entries</a>
-        <a href="/entries/new" class="btn">Add New Entry</a>
-        <a href="/mood" class="btn">View Mood Tracker</a>
-        <a href="/logout" class="btn-danger">Logout</a>
-    <% } %>
-
-</main>
-
+    </header>
+    <main class="container-narrow mt-4">
+        <div class="card text-center">
+            <h1>Welcome to Your Journal</h1>
+            <p class="text-muted">Login to begin keeping track of your thoughts</p>
+            <a href="/login" class="btn btn-primary mt-3">Login</a>
+        </div>
+    </main>
 </body>
 </html>
