@@ -1,496 +1,267 @@
-// index.js
-const express = require("express");
+// ================================
+// Mental Health Journal Web App
+// NEW PROJECT – BUILT IN TEACHER STYLE
+// Includes: Login, Signup, Add Entry, View Entries, Mood Tracker
+// ======================================
+
+require("dotenv").config();
 const path = require("path");
-const bodyParser = require("body-parser");
+const express = require("express");
 const session = require("express-session");
-const { Pool } = require("pg");
+const knex = require("knex");
 
 const app = express();
-const PORT = process.env.PORT || 3000;
 
-// ===================== DB CONNECTION =====================
-// Adjust this to your setup (local or Heroku/etc.)
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  // OR use individual fields instead:
-  // user: process.env.DB_USER,
-  // host: process.env.DB_HOST,
-  // database: process.env.DB_NAME,
-  // password: process.env.DB_PASS,
-  // port: process.env.DB_PORT,
+// ======================================
+// DATABASE PLACEHOLDER (Postgres via Knex)
+// ======================================
+// TODO: Update these once your actual Postgres DB is created.
+// For now this keeps the app running even without a real DB.
+const db = knex({
+  client: "pg",
+  connection: process.env.DATABASE_URL || {
+    host: process.env.DB_HOST || "localhost",      // TODO
+    user: process.env.DB_USER || "your_user",      // TODO
+    password: process.env.DB_PASSWORD || "your_pw",// TODO
+    database: process.env.DB_NAME || "your_db",     // TODO
+    port: process.env.DB_PORT || 5432
+  }
 });
 
-// ===================== APP SETUP =====================
-app.set("view engine", "ejs");
-// you keep ejs files directly in the project folder
-app.set("views", __dirname);
+/*
+EXPECTED TABLES FOR THIS CODE (create later in Postgres)
+------------------------------------------
+USERS
+- userid (serial pk)
+- first_name (text)
+- username (text unique)
+- password (text)
 
-app.use(bodyParser.urlencoded({ extended: false }));
-app.use(express.static(path.join(__dirname, "public"))); // for /css/style.css and /images/...
+MOODS (optional table if you want dynamic images)
+- moodid (serial pk)
+- moodname (text)
+- moodimage (text filename)
+
+ENTRIES
+- entryid (serial pk)
+- userid (fk)
+- entrydate (date)
+- moodid (fk OR text mood)
+- entrytext (text)
+*/
+
+
+// SCRIPTS
+/* CREATE TABLE users (
+    userid SERIAL PRIMARY KEY,
+    first_name TEXT NOT NULL,
+    username TEXT UNIQUE NOT NULL,
+    password TEXT NOT NULL
+);
+CREATE TABLE moods (
+    moodid SERIAL PRIMARY KEY,
+    moodname TEXT NOT NULL,
+    moodimage TEXT       -- filename stored in /public/images
+);
+INSERT INTO moods (moodname, moodimage) VALUES
+('Happy', 'happy.png'),
+('Sad', 'sad.png'),
+('Angry', 'angry.png'),
+('Calm', 'calm.png');
+CREATE TABLE entries (
+    entryid SERIAL PRIMARY KEY,
+    userid INTEGER NOT NULL REFERENCES users(userid) ON DELETE CASCADE,
+
+    entrydate DATE NOT NULL,
+
+    moodid INTEGER REFERENCES moods(moodid),
+    entrytext TEXT NOT NULL,
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+*/
+
+
+// ======================================
+// APP CONFIG
+// ======================================
+
+app.set("view engine", "ejs");
+app.set("views", path.join(__dirname, "views"));
+
+app.use(express.urlencoded({ extended: true }));
 
 app.use(
   session({
-    secret: "super-secret-change-me",
+    secret: "super-secret-key", // TODO: move to .env
     resave: false,
-    saveUninitialized: false,
+    saveUninitialized: false
   })
 );
 
-// ===================== HELPERS =====================
+app.use(express.static(path.join(__dirname, "public")));
+
+// Make user available in EJS
+app.use((req, res, next) => {
+  res.locals.currentUser = req.session.user || null;
+  next();
+});
+
+// Middleware: Only logged-in users allowed
 function requireLogin(req, res, next) {
-  if (!req.session.user) {
-    return res.redirect("/login");
-  }
+  if (!req.session.user) return res.redirect("/login");
   next();
 }
 
-function getMoodImage(emotionName) {
-  if (!emotionName) return "neutral.png";
+// ======================================
+// ROUTES
+// ======================================
 
-  const mood = emotionName.toLowerCase();
-
-  if (mood.includes("happy") || mood.includes("excited")) {
-    return "happy.png";
-  } else if (mood.includes("sad") || mood.includes("down")) {
-    return "sad.png";
-  } else if (mood.includes("anxious") || mood.includes("nervous")) {
-    return "anxious.png";
-  } else if (mood.includes("angry")) {
-    return "angry.png";
-  } else if (mood.includes("calm")) {
-    return "calm.png";
-  }
-
-  return "neutral.png";
-}
-
-// ===================== LANDING / HOME =====================
-// Home route uses index.ejs as landing page (no user/entries)
+// -------------------------
+// Landing Page
+// -------------------------
 app.get("/", (req, res) => {
-  // If you want logged-in users to go straight to entries, you can:
-  // if (req.session.user) return res.redirect("/entries");
-  res.render("index", {
-    user: null,
-    entries: null,
-    error_message: "",
-    success_message: "",
-  });
+  res.render("index");
 });
 
-// ===================== AUTH (Security + Users) =====================
+// -------------------------
+// Login Page
+// -------------------------
 app.get("/login", (req, res) => {
-  res.render("login", { error_message: "" });
+  res.render("login", { error: "" });
 });
 
 app.post("/login", async (req, res) => {
   const { username, password } = req.body;
 
   try {
-    const sql = `
-      SELECT u.userid, u.firstname, u.lastname
-      FROM Security s
-      JOIN Users u ON u.userid = s.userid
-      WHERE s.username = $1 AND s.password = $2
-    `;
-    const result = await pool.query(sql, [username, password]);
+    // TODO: Update to real DB column names when created
+    const user = await db("users")
+      .where({ username, password })
+      .first();
 
-    if (result.rows.length === 0) {
-      return res.render("login", {
-        error_message: "Invalid username or password.",
-      });
+    if (!user) {
+      return res.render("login", { error: "Invalid credentials" });
     }
 
-    const user = result.rows[0];
     req.session.user = {
-      id: user.userid,
-      firstName: user.firstname,
-      lastName: user.lastname,
+      userid: user.userid,
+      firstName: user.first_name,
+      username: user.username
     };
 
     res.redirect("/entries");
   } catch (err) {
-    console.error("Error during login:", err);
-    res.render("login", { error_message: "Error logging in." });
+    console.log("LOGIN ERROR:", err);
+    res.render("login", { error: "Server error. Check DB connection." });
   }
 });
 
+// -------------------------
+// Create New User
+// -------------------------
+app.get("/newUser", (req, res) => {
+  res.render("newUser", { error: "" });
+});
+
+app.post("/newUser", async (req, res) => {
+  const { first_name, username, password } = req.body;
+
+  try {
+    // TODO: Ensure table + columns exist
+    const [newUser] = await db("users")
+      .insert({ first_name, username, password })
+      .returning(["userid", "first_name", "username"]);
+
+    req.session.user = {
+      userid: newUser.userid,
+      firstName: newUser.first_name,
+      username: newUser.username
+    };
+
+    res.redirect("/entries");
+  } catch (err) {
+    console.log("CREATE USER ERROR:", err);
+    res.render("newUser", { error: "Username may already exist." });
+  }
+});
+
+// -------------------------
+// View All Entries
+// -------------------------
+app.get("/entries", requireLogin, async (req, res) => {
+  try {
+    // TODO: update once Postgres table exists
+    const entries = await db("entries")
+      .where("userid", req.session.user.userid)
+      .orderBy("entrydate", "desc");
+
+    res.render("viewEntries", { entries });
+  } catch (err) {
+    console.log("ENTRIES ERROR:", err);
+    res.send("Error loading entries (check DB).");
+  }
+});
+
+// -------------------------
+// Add New Entry Page
+// -------------------------
+app.get("/entries/new", requireLogin, async (req, res) => {
+  try {
+    // TODO: If using mood table, load moods here.
+    const moods = []; // placeholder
+    res.render("addEntry", { moods, error: "" });
+  } catch (err) {
+    res.send("Error loading new entry page.");
+  }
+});
+
+// -------------------------
+// Add New Entry (POST)
+// -------------------------
+app.post("/entries/new", requireLogin, async (req, res) => {
+  const { entrydate, mood, entrytext } = req.body;
+
+  try {
+    // TODO: Update fields to match your SQL schema
+    await db("entries").insert({
+      userid: req.session.user.userid,
+      entrydate,
+      moodid: mood || null,
+      entrytext
+    });
+
+    res.redirect("/entries");
+  } catch (err) {
+    console.log("ADD ENTRY ERROR:", err);
+    res.send("Error saving entry (check DB).");
+  }
+});
+
+// -------------------------
+// Mood Tracker (chart view)
+// -------------------------
+app.get("/mood", requireLogin, async (req, res) => {
+  try {
+    // TODO: Pull moods + dates for charting
+    const data = []; // placeholder
+    res.render("moodTracker", { data });
+  } catch (err) {
+    res.send("Error loading mood tracker.");
+  }
+});
+
+// -------------------------
+// Logout
+// -------------------------
 app.get("/logout", (req, res) => {
   req.session.destroy(() => {
     res.redirect("/");
   });
 });
 
-// ===================== ENTRIES (Journal) =====================
-// GET /entries – show index.ejs but with entries for logged-in user
-app.get("/entries", requireLogin, async (req, res) => {
-  const userId = req.session.user.id;
-
-  try {
-    const sql = `
-      SELECT e.entryid,
-             e.entrydate,
-             e.entrydescription,
-             e.dailyrating,
-             e.goal,
-             emo.emotion
-      FROM Entries e
-      LEFT JOIN Emotions emo ON e.emotionid = emo.emotionid
-      WHERE e.userid = $1
-      ORDER BY e.entrydate DESC, e.entryid DESC
-    `;
-    const result = await pool.query(sql, [userId]);
-
-    const entries = result.rows.map((row) => ({
-      ...row,
-      moodimage: getMoodImage(row.emotion),
-    }));
-
-    res.render("index", {
-      user: req.session.user,
-      entries: entries,
-      error_message: "",
-      success_message: "",
-    });
-  } catch (err) {
-    console.error("Error loading entries:", err);
-    res.render("index", {
-      user: req.session.user,
-      entries: [],
-      error_message: "Error loading entries.",
-      success_message: "",
-    });
-  }
-});
-
-// GET /entries/add – show add entry form
-app.get("/entries/add", requireLogin, async (req, res) => {
-  try {
-    const emoResult = await pool.query(
-      "SELECT emotionid, emotion FROM Emotions ORDER BY emotion;"
-    );
-
-    res.render("addEntry", {
-      user: req.session.user,
-      emotions: emoResult.rows,
-      error_message: "",
-    });
-  } catch (err) {
-    console.error("Error loading add entry form:", err);
-    res.render("addEntry", {
-      user: req.session.user,
-      emotions: [],
-      error_message: "Error loading form.",
-    });
-  }
-});
-
-// POST /entries/add – save new entry
-app.post("/entries/add", requireLogin, async (req, res) => {
-  const userId = req.session.user.id;
-  const { entryDate, entryDescription, dailyRating, emotionID, goalFlag } =
-    req.body;
-
-  const goal = goalFlag === "on";
-
-  try {
-    const sql = `
-      INSERT INTO Entries (userid, entrydate, entrydescription, dailyrating, emotionid, goal)
-      VALUES ($1, $2, $3, $4, $5, $6)
-    `;
-    await pool.query(sql, [
-      userId,
-      entryDate,
-      entryDescription,
-      dailyRating,
-      emotionID || null,
-      goal,
-    ]);
-
-    res.redirect("/entries");
-  } catch (err) {
-    console.error("Error adding entry:", err);
-    try {
-      const emoResult = await pool.query(
-        "SELECT emotionid, emotion FROM Emotions ORDER BY emotion;"
-      );
-      res.render("addEntry", {
-        user: req.session.user,
-        emotions: emoResult.rows,
-        error_message: "Error saving entry.",
-      });
-    } catch {
-      res.render("addEntry", {
-        user: req.session.user,
-        emotions: [],
-        error_message: "Error saving entry.",
-      });
-    }
-  }
-});
-
-// GET /entries/edit/:entryID – edit form
-app.get("/entries/edit/:entryID", requireLogin, async (req, res) => {
-  const entryId = req.params.entryID;
-  const userId = req.session.user.id;
-
-  try {
-    const entrySql = `
-      SELECT * FROM Entries
-      WHERE entryid = $1 AND userid = $2
-    `;
-    const entryResult = await pool.query(entrySql, [entryId, userId]);
-
-    if (entryResult.rows.length === 0) {
-      return res.redirect("/entries");
-    }
-
-    const emoResult = await pool.query(
-      "SELECT emotionid, emotion FROM Emotions ORDER BY emotion;"
-    );
-
-    res.render("editEntry", {
-      user: req.session.user,
-      entry: entryResult.rows[0],
-      emotions: emoResult.rows,
-      error_message: "",
-    });
-  } catch (err) {
-    console.error("Error loading edit entry:", err);
-    res.redirect("/entries");
-  }
-});
-
-// POST /entries/edit/:entryID – update entry
-app.post("/entries/edit/:entryID", requireLogin, async (req, res) => {
-  const entryId = req.params.entryID;
-  const userId = req.session.user.id;
-  const { entryDate, entryDescription, dailyRating, emotionID, goalFlag } =
-    req.body;
-  const goal = goalFlag === "on";
-
-  try {
-    const sql = `
-      UPDATE Entries
-      SET entrydate = $1,
-          entrydescription = $2,
-          dailyrating = $3,
-          emotionid = $4,
-          goal = $5
-      WHERE entryid = $6 AND userid = $7
-    `;
-    await pool.query(sql, [
-      entryDate,
-      entryDescription,
-      dailyRating,
-      emotionID || null,
-      goal,
-      entryId,
-      userId,
-    ]);
-
-    res.redirect("/entries");
-  } catch (err) {
-    console.error("Error updating entry:", err);
-    res.redirect("/entries");
-  }
-});
-
-// POST /entries/delete/:entryID – delete entry (and its goals)
-app.post("/entries/delete/:entryID", requireLogin, async (req, res) => {
-  const entryId = req.params.entryID;
-  const userId = req.session.user.id;
-
-  try {
-    await pool.query("DELETE FROM Goals WHERE entryid = $1", [entryId]);
-    await pool.query(
-      "DELETE FROM Entries WHERE entryid = $1 AND userid = $2",
-      [entryId, userId]
-    );
-    res.redirect("/entries");
-  } catch (err) {
-    console.error("Error deleting entry:", err);
-    res.redirect("/entries");
-  }
-});
-
-// ===================== GOALS =====================
-// List goals for one entry
-app.get("/entries/:entryID/goals", requireLogin, async (req, res) => {
-  const entryId = req.params.entryID;
-  const userId = req.session.user.id;
-
-  try {
-    const entrySql = `
-      SELECT * FROM Entries
-      WHERE entryid = $1 AND userid = $2
-    `;
-    const entryResult = await pool.query(entrySql, [entryId, userId]);
-    if (entryResult.rows.length === 0) {
-      return res.redirect("/entries");
-    }
-
-    const goalsSql = `
-      SELECT * FROM Goals
-      WHERE entryid = $1
-      ORDER BY goalstartdate;
-    `;
-    const goalsResult = await pool.query(goalsSql, [entryId]);
-
-    res.render("goals", {
-      user: req.session.user,
-      entry: entryResult.rows[0],
-      goals: goalsResult.rows,
-      error_message: "",
-      success_message: "",
-    });
-  } catch (err) {
-    console.error("Error loading goals:", err);
-    res.redirect("/entries");
-  }
-});
-
-// Add goal form
-app.get("/entries/:entryID/goals/add", requireLogin, async (req, res) => {
-  const entryId = req.params.entryID;
-  const userId = req.session.user.id;
-
-  try {
-    const entrySql = `
-      SELECT * FROM Entries
-      WHERE entryid = $1 AND userid = $2
-    `;
-    const entryResult = await pool.query(entrySql, [entryId, userId]);
-    if (entryResult.rows.length === 0) {
-      return res.redirect("/entries");
-    }
-
-    res.render("addGoal", {
-      user: req.session.user,
-      entry: entryResult.rows[0],
-      error_message: "",
-    });
-  } catch (err) {
-    console.error("Error loading add goal form:", err);
-    res.redirect("/entries");
-  }
-});
-
-// Save new goal
-app.post("/entries/:entryID/goals/add", requireLogin, async (req, res) => {
-  const entryId = req.params.entryID;
-  const { goalDescription, goalStartDate, goalEndDate } = req.body;
-
-  try {
-    const sql = `
-      INSERT INTO Goals (entryid, goaldescription, goalstartdate, goalenddate)
-      VALUES ($1, $2, $3, $4)
-    `;
-    await pool.query(sql, [
-      entryId,
-      goalDescription,
-      goalStartDate,
-      goalEndDate,
-    ]);
-
-    res.redirect(`/entries/${entryId}/goals`);
-  } catch (err) {
-    console.error("Error adding goal:", err);
-    res.redirect(`/entries/${entryId}/goals`);
-  }
-});
-
-// Edit goal form
-app.get("/goals/edit/:goalID", requireLogin, async (req, res) => {
-  const goalId = req.params.goalID;
-
-  try {
-    const sql = `
-      SELECT g.*, e.userid
-      FROM Goals g
-      JOIN Entries e ON e.entryid = g.entryid
-      WHERE g.goalid = $1
-    `;
-    const result = await pool.query(sql, [goalId]);
-
-    if (result.rows.length === 0) {
-      return res.redirect("/entries");
-    }
-
-    const goal = result.rows[0];
-
-    if (goal.userid !== req.session.user.id) {
-      return res.redirect("/entries");
-    }
-
-    res.render("editGoal", {
-      user: req.session.user,
-      goal: goal,
-      error_message: "",
-    });
-  } catch (err) {
-    console.error("Error loading edit goal:", err);
-    res.redirect("/entries");
-  }
-});
-
-// Save edited goal
-app.post("/goals/edit/:goalID", requireLogin, async (req, res) => {
-  const goalId = req.params.goalID;
-  const { goalDescription, goalStartDate, goalEndDate } = req.body;
-
-  try {
-    const sql = `
-      UPDATE Goals
-      SET goaldescription = $1,
-          goalstartdate = $2,
-          goalenddate = $3
-      WHERE goalid = $4
-    `;
-    await pool.query(sql, [
-      goalDescription,
-      goalStartDate,
-      goalEndDate,
-      goalId,
-    ]);
-
-    const entryResult = await pool.query(
-      "SELECT entryid FROM Goals WHERE goalid = $1",
-      [goalId]
-    );
-    const entryId = entryResult.rows[0].entryid;
-
-    res.redirect(`/entries/${entryId}/goals`);
-  } catch (err) {
-    console.error("Error updating goal:", err);
-    res.redirect("/entries");
-  }
-});
-
-// Delete goal
-app.post("/goals/delete/:goalID", requireLogin, async (req, res) => {
-  const goalId = req.params.goalID;
-
-  try {
-    const entryResult = await pool.query(
-      "SELECT entryid FROM Goals WHERE goalid = $1",
-      [goalId]
-    );
-    if (entryResult.rows.length === 0) {
-      return res.redirect("/entries");
-    }
-
-    const entryId = entryResult.rows[0].entryid;
-
-    await pool.query("DELETE FROM Goals WHERE goalid = $1", [goalId]);
-
-    res.redirect(`/entries/${entryId}/goals`);
-  } catch (err) {
-    console.error("Error deleting goal:", err);
-    res.redirect("/entries");
-  }
-});
-
-// ===================== START SERVER =====================
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+// ======================================
+// START SERVER
+// ======================================
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => console.log(`Server running on ${PORT}`));

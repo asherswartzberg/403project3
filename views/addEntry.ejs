@@ -1,64 +1,40 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
-    <meta charset="UTF-8">
-    <title>Add Journal Entry</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <title>New Entry</title>
+    <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
-    <div class="container mt-5">
-        <h1 class="mb-3">Add New Journal Entry</h1>
 
-        <% if (typeof error_message !== "undefined" && error_message) { %>
-            <div class="alert alert-danger" role="alert">
-                <%= error_message %>
-            </div>
-        <% } %>
+<h1>Add New Journal Entry</h1>
 
-        <form action="/entries/add" method="POST" class="mb-3">
-            <div class="mb-3">
-                <label for="entryDate" class="form-label">Entry Date</label>
-                <input type="date" class="form-control" id="entryDate" name="entryDate" required>
-            </div>
+<form action="/entries/new" method="POST" class="form-box">
 
-            <div class="mb-3">
-                <label for="dailyRating" class="form-label">Daily Rating (1–10)</label>
-                <input type="number" class="form-control" id="dailyRating" name="dailyRating" min="1" max="10" required>
-            </div>
+    <label>Date:</label>
+    <input type="date" name="entrydate" required>
 
-            <div class="mb-3">
-                <label for="emotionID" class="form-label">Emotion</label>
-                <select class="form-select" id="emotionID" name="emotionID">
-                    <option value="">-- Select Emotion --</option>
-                    <% emotions.forEach(function(emo) { %>
-                        <option value="<%= emo.emotionid %>"><%= emo.emotion %></option>
-                    <% }); %>
-                </select>
-            </div>
+    <label>Mood:</label>
+    <!-- TODO: When DB is real, replace placeholder list with dynamic moods -->
+    <select name="mood">
+        <option value="">-- Select Mood --</option>
+        <option value="1">Happy 😊</option>
+        <option value="2">Sad 😢</option>
+        <option value="3">Angry 😡</option>
+        <option value="4">Calm 😌</option>
+    </select>
 
-            <div class="mb-3">
-                <label for="entryDescription" class="form-label">Entry Description</label>
-                <textarea class="form-control" id="entryDescription" name="entryDescription" rows="4" required></textarea>
-            </div>
+    <label>Journal Entry:</label>
+    <textarea name="entrytext" rows="5" required></textarea>
 
-            <div class="form-check mb-3">
-                <input class="form-check-input" type="checkbox" id="goalFlag" name="goalFlag">
-                <label class="form-check-label" for="goalFlag">
-                    I want to create a goal from this entry
-                </label>
-            </div>
+    <% if (error) { %>
+        <p class="error"><%= error %></p>
+    <% } %>
 
-            <button type="submit" class="btn btn-primary">Save Entry</button>
-            <a href="/entries" class="btn btn-secondary">Cancel</a>
-        </form>
-    </div>
+    <button type="submit" class="btn">Save Entry</button>
 
-    <script>
-        // focus first input
-        window.addEventListener("DOMContentLoaded", function() {
-            const firstInput = document.querySelector("input[type='date']");
-            if (firstInput) firstInput.focus();
-        });
-    </script>
+</form>
+
+<a href="/entries">Back to Entries</a>
+
 </body>
 </html>
